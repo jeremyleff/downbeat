@@ -1,0 +1,59 @@
+<Window x:Class="ShowApp.ScheduleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Countdowns"
+        Width="980" Height="520"
+        WindowStartupLocation="CenterOwner"
+        Background="#1E2128" WindowStyle="ToolWindow">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#262A33"/>
+            <Setter Property="Foreground" Value="#E8EAED"/>
+            <Setter Property="BorderBrush" Value="#333845"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#2A2E38"/>
+            <Setter Property="Foreground" Value="#E8EAED"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="BorderBrush" Value="#3A3F4B"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <Style TargetType="DataGridCell">
+            <Setter Property="Foreground" Value="#E8EAED"/>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="14">
+        <TextBlock DockPanel.Dock="Top" Foreground="#9AA0AA" TextWrapping="Wrap" Margin="0,0,0,10"
+                   Text="Reusable countdowns. Start them from the Timer pane: 'Arm' counts down to the target time; 'Manual' runs the set minutes from now. At 0:00, the End action runs."/>
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Add" Click="Add_Click" HorizontalAlignment="Left"/>
+            <Button Content="Remove Selected" Click="Remove_Click"/>
+            <Button Content="Cancel" Click="Cancel_Click" Margin="24,0,0,0"/>
+            <Button Content="Save" Click="Save_Click" Background="#2E5C43" BorderBrush="#3C7A57"/>
+        </StackPanel>
+
+        <DataGrid x:Name="Grid" AutoGenerateColumns="False" CanUserAddRows="False"
+                  Background="#14161A" Foreground="#E8EAED" GridLinesVisibility="Horizontal"
+                  HeadersVisibility="Column" RowBackground="#1E2128" AlternatingRowBackground="#23262F"
+                  BorderBrush="#333845">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="150"/>
+                <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
+                <DataGridTextColumn Header="Target (HH:mm)" Binding="{Binding TargetTime}" Width="100"/>
+                <DataGridTextColumn Header="Manual min" Binding="{Binding ManualMinutes}" Width="85"/>
+                <DataGridComboBoxColumn x:Name="PositionCol" Header="Position"
+                                        SelectedValueBinding="{Binding Position}" Width="120"/>
+                <DataGridComboBoxColumn x:Name="EndActionCol" Header="At 0:00"
+                                        SelectedValueBinding="{Binding EndAction}" Width="110"/>
+                <DataGridComboBoxColumn x:Name="CueDeckCol" Header="Cue deck (if 'cue')"
+                                        SelectedValueBinding="{Binding CueDeckId}"
+                                        SelectedValuePath="Id" DisplayMemberPath="Name" Width="150"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

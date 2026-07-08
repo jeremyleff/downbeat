@@ -1,0 +1,12 @@
+bin/
+obj/
+*.user
+.vs/
+.vite/
+
+# Distribution build output (published exe + zip). Shipped via GitHub Releases,
+# not committed — see build.ps1 and build/RELEASE.md.
+dist/
+
+# Runtime combined-deck documents (built by the output window for fast slide switching)
+content/__deckdoc-*.html

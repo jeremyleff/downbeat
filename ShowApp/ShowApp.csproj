@@ -1,0 +1,65 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Versioned Windows TFM pulls in the WinRT projections (Microsoft.Windows.SDK.NET),
+         required by WebView2CompositionControl (visual/composition hosting). -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyName>Downbeat</AssemblyName>
+    <Product>Downbeat</Product>
+    <AssemblyTitle>Downbeat</AssemblyTitle>
+
+    <!-- Version stamped onto the exe + used to name the release zip. -->
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <!--
+    Distribution build settings. Gated on the custom 'Dist' property so ONLY the
+    publish script turns them on — normal dev builds (Debug, and plain
+    `dotnet build -c Release`) are unaffected. Produces a self-contained,
+    single-file Windows x64 exe that runs on a machine with no .NET installed.
+    See build.ps1, which sets -p:Dist=true and zips the output into dist/.
+  -->
+  <PropertyGroup Condition="'$(Dist)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Native WebView2 + WinRT bits self-extract at run time (they can't be
+         embedded directly into the managed single file). -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Trimming is unsafe with WPF reflection; keep the full framework. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Don't ship the WebView2 IntelliSense XML docs in the release. -->
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4022.49" />
+  </ItemGroup>
+
+  <!-- Bundle the app icons as WPF resources (window Icon + title-bar image). -->
+  <ItemGroup>
+    <Resource Include="app.ico" />
+    <Resource Include="app-icon.png" />
+  </ItemGroup>
+
+  <!--
+    WinForms is enabled only for System.Windows.Forms.Screen (multi-monitor
+    placement). Suppress its implicit global usings so System.Drawing /
+    System.Windows.Forms types don't collide with WPF (Brush, Image, TextBox,
+    Application, etc.). We reference the one WinForms type fully-qualified.
+  -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+</Project>

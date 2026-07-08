@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Downbeat",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build Downbeat",
+      "program": "${workspaceFolder}/ShowApp/bin/Debug/net10.0-windows10.0.19041.0/Downbeat.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}/ShowApp",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    }
+  ]
+}

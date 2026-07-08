@@ -1,0 +1,17 @@
+<Window x:Class="ShowApp.ThumbCaptureWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="ThumbCapture"
+        Width="640" Height="360"
+        WindowStyle="None" ShowInTaskbar="False" ShowActivated="False"
+        Left="-10000" Top="-10000"
+        Background="Black">
+    <!--
+      Off-screen host for the thumbnail-capture WebView. WebView2's native
+      airspace surface ignores WPF z-order, so it can't be hidden behind other
+      controls — instead the whole window lives far off the visible desktop. It
+      still renders (so CapturePreviewAsync works) but is never seen.
+    -->
+    <wv2:WebView2 x:Name="CaptureView" Width="640" Height="360"/>
+</Window>
