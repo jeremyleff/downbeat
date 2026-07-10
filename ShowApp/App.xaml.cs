@@ -23,6 +23,14 @@ public partial class App : Application
         catch { }
     }
 
+    protected override void OnExit(ExitEventArgs e)
+    {
+        // Safety net: if the output window's Closed handler didn't run (abrupt
+        // shutdown), still restore sleep/lock + notifications on the way out.
+        PresentationGuard.Disable();
+        base.OnExit(e);
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);

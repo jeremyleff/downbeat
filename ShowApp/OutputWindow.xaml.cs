@@ -35,6 +35,10 @@ public partial class OutputWindow : Window
         _controller = controller;
         _library = controller.Library;
 
+        // Output is live to the audience: keep the display awake (no lock/sleep)
+        // and silence Windows notification toasts until this window closes.
+        PresentationGuard.Enable();
+
         // Set the WebView's default background to BLACK before it initializes,
         // so it never paints its default white frame (the open-flash).
         SlideWeb.DefaultBackgroundColor = System.Drawing.Color.Black;
@@ -94,6 +98,7 @@ public partial class OutputWindow : Window
 
         Closed += (_, _) =>
         {
+            PresentationGuard.Disable();   // restore sleep/lock + notifications
             _videoPosTimer.Stop();
             _controller.LiveChanged -= OnLiveChanged;
             _controller.BlackoutChanged -= OnBlackoutChanged;
