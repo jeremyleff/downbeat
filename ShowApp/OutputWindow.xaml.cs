@@ -189,7 +189,7 @@ public partial class OutputWindow : Window
             _ => HorizontalAlignment.Center
         };
         // Margin gives edge breathing room; lighter when centered vertically.
-        double top = v == "top" ? 40 : 0;
+        double top = v == "top" ? 30 : 0;
         double bottom = v == "bottom" ? 80 : 0;
         double side = 60;
         CountdownBox.Margin = new Thickness(side, top, side, bottom);

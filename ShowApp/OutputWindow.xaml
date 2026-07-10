@@ -54,6 +54,10 @@
                 VerticalAlignment="Bottom" HorizontalAlignment="Center"
                 Margin="0,0,0,80" Padding="40,18"
                 CornerRadius="14" Background="#000000B0">
+            <Border.Effect>
+                <DropShadowEffect Color="Black" Direction="270" ShadowDepth="5"
+                                  BlurRadius="16" Opacity="0.75"/>
+            </Border.Effect>
             <TextBlock x:Name="CountdownText" Foreground="White" FontWeight="Bold"
                        FontFamily="Book Antiqua, Palatino Linotype, Georgia" FontSize="56" Text="0:00"/>
         </Border>
