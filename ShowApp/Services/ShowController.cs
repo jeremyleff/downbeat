@@ -184,13 +184,16 @@ public sealed class ShowController
         CountdownRemainingSeconds = Math.Max(0, secs);
     }
 
-    /// <summary>"M:SS" formatted remaining time for display.</summary>
+    /// <summary>Remaining time for display: "M:SS", or "H:MM:SS" once it's an
+    /// hour or more (seconds always shown).</summary>
     public string CountdownText
     {
         get
         {
             int s = CountdownRemainingSeconds;
-            return $"{s / 60}:{s % 60:00}";
+            return s >= 3600
+                ? $"{s / 3600}:{(s % 3600) / 60:00}:{s % 60:00}"
+                : $"{s / 60}:{s % 60:00}";
         }
     }
 
