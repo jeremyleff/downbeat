@@ -72,6 +72,7 @@ public partial class OutputWindow : Window
                 var env = await WebViewEnv.CreateAsync("output");
                 await SlideWeb.EnsureCoreWebView2Async(env);
                 WebViewEnv.MapContentRoot(SlideWeb.CoreWebView2, _library.ContentRoot);
+                WebViewEnv.MapDeckCache(SlideWeb.CoreWebView2);   // local combined-doc cache
                 // (DefaultBackgroundColor is set on the WPF control in the ctor,
                 //  before init, so the white default frame never paints.)
             }
@@ -84,6 +85,11 @@ public partial class OutputWindow : Window
             await RenderLiveAsync(initial: true);
             ApplyBlackout(_controller.Blackout);
             OnCountdownChanged();
+
+            // Pre-build every deck's combined doc into the local cache in the
+            // background so the first switch to each deck is warm (no Drive read
+            // or rebuild on the hot path).
+            _ = WarmAllDeckDocsAsync();
         };
 
         Closed += (_, _) =>
@@ -396,7 +402,18 @@ public partial class OutputWindow : Window
     // per-nav). _combinedDocFailedDecks remembers decks whose slides couldn't be
     // combined so we don't retry the build every cue.
     private string? _loadedDocDeckId;
+    private string? _loadedDocSig;                 // signature of the doc currently loaded
     private readonly HashSet<string> _combinedDocFailedDecks = new();
+    // Signature of the doc last written to the local cache for each deck, so a
+    // switch can reuse the cached file instead of rebuilding + rewriting it.
+    private readonly Dictionary<string, string> _deckDocSigCache = new();
+    private readonly object _deckCacheLock = new();   // guards both dictionaries above
+    private int _warmGeneration;                      // bumped on reload to abandon stale warms
+
+    private bool IsDeckCombineFailed(string id)
+    { lock (_deckCacheLock) return _combinedDocFailedDecks.Contains(id); }
+    private void MarkDeckCombineFailed(string id)
+    { lock (_deckCacheLock) _combinedDocFailedDecks.Add(id); }
 
     private static string Sanitize(string s)
     {
@@ -408,9 +425,14 @@ public partial class OutputWindow : Window
     /// so the next cue rebuilds it.</summary>
     public void InvalidateCombinedDoc(string? deckId = null)
     {
-        if (deckId is null || deckId == _loadedDocDeckId) _loadedDocDeckId = null;
-        if (deckId is null) _combinedDocFailedDecks.Clear();
-        else _combinedDocFailedDecks.Remove(deckId);
+        if (deckId is null || deckId == _loadedDocDeckId) { _loadedDocDeckId = null; _loadedDocSig = null; }
+        lock (_deckCacheLock)
+        {
+            if (deckId is null) { _deckDocSigCache.Clear(); _combinedDocFailedDecks.Clear(); }
+            else { _deckDocSigCache.Remove(deckId); _combinedDocFailedDecks.Remove(deckId); }
+        }
+        // Rebuild the local cache in the background so the next switch stays warm.
+        if (_initialized) _ = WarmAllDeckDocsAsync();
     }
 
     private async Task RenderHtmlAsync(Slide slide)
@@ -427,7 +449,7 @@ public partial class OutputWindow : Window
         // can be stitched into one doc, we load it ONCE per deck and thereafter
         // switch slides with an instant dbShow(i) call — no re-parse of the font
         // head, no re-decode of the crest. Matches the standalone deck's speed.
-        if (deck is not null && !_combinedDocFailedDecks.Contains(deck.Id)
+        if (deck is not null && !IsDeckCombineFailed(deck.Id)
             && await TryShowFromCombinedDocAsync(deck, index))
         {
             _webActive = true;
@@ -462,31 +484,34 @@ public partial class OutputWindow : Window
     /// </summary>
     private async Task<bool> TryShowFromCombinedDocAsync(Deck deck, int index)
     {
-        // Already loaded for this deck? Just switch — instant.
-        if (_loadedDocDeckId == deck.Id)
+        var sig = DeckDocSignature(deck);
+
+        // Already loaded and unchanged — instant switch.
+        if (_loadedDocDeckId == deck.Id && _loadedDocSig == sig)
         {
             await SlideWeb.CoreWebView2.ExecuteScriptAsync($"dbShow({index})");
             return true;
         }
 
-        // Build the combined document for this deck.
-        var doc = DeckDocument.Build(deck, _library.ResolvePath, _fadeInMs);
-        if (doc is null)
+        string fileName = DeckDocFileName(deck);
+        string cachePath = Path.Combine(WebViewEnv.DeckCacheDir, fileName);
+
+        bool cachedValid;
+        lock (_deckCacheLock)
+            cachedValid = _deckDocSigCache.TryGetValue(deck.Id, out var cs) && cs == sig;
+
+        if (!(cachedValid && File.Exists(cachePath)))
         {
-            _combinedDocFailedDecks.Add(deck.Id);   // don't retry every cue
-            return false;
+            // (Re)build into the LOCAL cache (fast disk, not the Drive content
+            // root). Null => no combinable slide in this deck; mark it so we
+            // don't retry every cue and let the caller fall back to per-nav.
+            bool built;
+            try { built = BuildDeckDocToCache(deck, sig) is not null; }
+            catch { built = false; }
+            if (!built) { MarkDeckCombineFailed(deck.Id); return false; }
         }
 
-        // Write it to a file UNDER the content root and navigate via the virtual
-        // host (https://show.local/...). NavigateToString gives an opaque origin
-        // where the slides' root-absolute /media/... paths can't resolve (broken
-        // images); loading through the mapped host makes /media/... resolve just
-        // like an individual slide does.
-        string fileName = "__deckdoc-" + Sanitize(deck.Id) + ".html";
-        string absPath = Path.Combine(_library.ContentRoot, fileName);
-        try { File.WriteAllText(absPath, doc); }
-        catch { _combinedDocFailedDecks.Add(deck.Id); return false; }
-
+        // Navigate to the cached doc via its own local virtual host.
         var tcs = new TaskCompletionSource<bool>();
         void OnNav(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
         {
@@ -494,14 +519,87 @@ public partial class OutputWindow : Window
             tcs.TrySetResult(true);
         }
         SlideWeb.CoreWebView2.NavigationCompleted += OnNav;
-        SlideWeb.CoreWebView2.Navigate(WebViewEnv.BaseUrl + fileName);
+        SlideWeb.CoreWebView2.Navigate(WebViewEnv.DeckCacheBaseUrl + fileName);
 
         var done = await Task.WhenAny(tcs.Task, Task.Delay(4000));
         if (done != tcs.Task) SlideWeb.CoreWebView2.NavigationCompleted -= OnNav;
 
         _loadedDocDeckId = deck.Id;
+        _loadedDocSig = sig;
         await SlideWeb.CoreWebView2.ExecuteScriptAsync($"dbShow({index})");
         return true;
+    }
+
+    private static string DeckDocFileName(Deck deck) => "__deckdoc-" + Sanitize(deck.Id) + ".html";
+
+    // A change-detection signature for a deck's combined doc: fade time + each
+    // slide's id/type/src and file SIZE, in order. Size (not mtime) so Google
+    // Drive re-syncing files — which rewrites mtimes but not contents — doesn't
+    // trigger a needless rebuild on every switch.
+    private string DeckDocSignature(Deck deck)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append(_fadeInMs).Append(';');
+        foreach (var s in deck.Slides)
+        {
+            sb.Append(s.Id).Append('|').Append(s.Type).Append('|').Append(s.Src).Append('|');
+            long len = 0;
+            try
+            {
+                if (s.Src is not null)
+                {
+                    var p = _library.ResolvePath(s.Src);
+                    if (File.Exists(p)) len = new FileInfo(p).Length;
+                }
+            }
+            catch { /* unresolved -> len 0 */ }
+            sb.Append(len).Append(';');
+        }
+        return sb.ToString();
+    }
+
+    // Build a deck's combined doc and write it to the local cache; record its
+    // signature. Returns the file name, or null if the deck has no combinable
+    // slide. Safe off the UI thread (pure build + local file write).
+    private string? BuildDeckDocToCache(Deck deck, string sig)
+    {
+        var doc = DeckDocument.Build(deck, _library.ResolvePath, _fadeInMs);
+        if (doc is null) return null;
+        var fileName = DeckDocFileName(deck);
+        Directory.CreateDirectory(WebViewEnv.DeckCacheDir);
+        File.WriteAllText(Path.Combine(WebViewEnv.DeckCacheDir, fileName), doc);
+        lock (_deckCacheLock) _deckDocSigCache[deck.Id] = sig;
+        return fileName;
+    }
+
+    // Pre-build every deck's combined doc into the local cache in the background,
+    // so the first switch to each deck is warm. Best-effort; failures just mean
+    // that deck builds lazily on first cue. A newer call (after reload) bumps the
+    // generation so this one abandons.
+    private async Task WarmAllDeckDocsAsync()
+    {
+        int gen = ++_warmGeneration;
+        var decks = _library.Decks.ToList();
+        await Task.Run(() =>
+        {
+            foreach (var deck in decks)
+            {
+                if (gen != _warmGeneration) return;          // library changed — abandon
+                if (IsDeckCombineFailed(deck.Id)) continue;
+                try
+                {
+                    var sig = DeckDocSignature(deck);
+                    bool have;
+                    lock (_deckCacheLock)
+                        have = _deckDocSigCache.TryGetValue(deck.Id, out var cs) && cs == sig;
+                    if (have && File.Exists(Path.Combine(WebViewEnv.DeckCacheDir, DeckDocFileName(deck))))
+                        continue;
+                    if (BuildDeckDocToCache(deck, sig) is null)
+                        MarkDeckCombineFailed(deck.Id);
+                }
+                catch { /* best-effort warm */ }
+            }
+        });
     }
 
     /// <summary>

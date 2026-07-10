@@ -140,7 +140,10 @@ public static class DeckDocument
                 // iframe: the combined doc is served from the content root via the
                 // virtual host, so a relative src resolves exactly as it does when
                 // the slide is opened standalone — same render, animation intact.
-                var safeSrc = slide.Src.Replace("\"", "&quot;");
+                // Absolute host URL (not relative): the combined doc is served
+                // from the local deck-cache host, so a relative src would resolve
+                // against that host, not the content root.
+                var safeSrc = (WebViewEnv.BaseUrl + slide.Src).Replace("\"", "&quot;");
                 wrappers.Append(
                     $"<div class=\"dbslide\" data-idx=\"{i}\">" +
                     $"<iframe class=\"dbframe\" data-src=\"{safeSrc}\"></iframe>" +
@@ -188,10 +191,29 @@ public static class DeckDocument
         sb.Append("<body>");
         sb.Append(extraCss);
         sb.Append("<div id=\"__dbFade\"></div>");
-        sb.Append(wrappers);
+        // The combined doc is served from the local deck-cache host, so any
+        // root-absolute asset ref inside a slide (all of them are /media/...)
+        // must be rewritten to an absolute content-root URL to still resolve.
+        // Safe against the inlined base64 image/font data URIs, whose values
+        // start with "data:" and contain no '"' or '(' characters.
+        sb.Append(AbsolutizeRootPaths(wrappers.ToString()));
         sb.Append(controller);
         sb.Append("</body></html>");
         return sb.ToString();
+    }
+
+    // Rewrite root-absolute asset refs (src="/media/…", url(/media/…)) to the
+    // absolute content-root host, so the doc resolves media even though it's
+    // served from the separate local deck-cache host. Only attribute/url() forms
+    // are touched; base64 data URIs can't match (they contain no '"' or '(').
+    private static string AbsolutizeRootPaths(string html)
+    {
+        var b = WebViewEnv.BaseUrl;   // "https://show.local/"
+        return html
+            .Replace("=\"/", "=\"" + b)
+            .Replace("url(/", "url(" + b)
+            .Replace("url(\"/", "url(\"" + b)
+            .Replace("url('/", "url('" + b);
     }
 
     // The single controller script: dbShow(i) hides all slides, shows slide i,

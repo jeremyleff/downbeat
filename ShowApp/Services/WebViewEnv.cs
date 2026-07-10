@@ -32,6 +32,23 @@ public static class WebViewEnv
     /// <summary>Base URL for the mapped content root.</summary>
     public static string BaseUrl => $"https://{VirtualHost}/";
 
+    /// <summary>
+    /// Second virtual host for the built combined deck-documents. These are kept
+    /// on FAST LOCAL disk (not the show's Google-Drive content root), so building
+    /// and navigating them doesn't pay Drive I/O latency — the big win for
+    /// deck-switch speed. The docs rewrite their /media refs to absolute
+    /// <see cref="BaseUrl"/> URLs so media still resolves from the content root.
+    /// </summary>
+    public const string DeckCacheHost = "deckcache.local";
+
+    /// <summary>Base URL for the local deck-document cache.</summary>
+    public static string DeckCacheBaseUrl => $"https://{DeckCacheHost}/";
+
+    /// <summary>Local folder holding the built combined deck-documents.</summary>
+    public static string DeckCacheDir { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                     "Downbeat", "deckcache");
+
     /// <summary>Create an environment rooted at a named, isolated data folder.</summary>
     public static Task<CoreWebView2Environment> CreateAsync(string name)
     {
@@ -51,6 +68,19 @@ public static class WebViewEnv
     {
         core.SetVirtualHostNameToFolderMapping(
             VirtualHost, contentRoot,
+            CoreWebView2HostResourceAccessKind.Allow);
+    }
+
+    /// <summary>
+    /// Map the local deck-document cache to <see cref="DeckCacheHost"/> on this
+    /// WebView, so combined docs can be served from local disk. Call once, right
+    /// after <see cref="MapContentRoot"/>.
+    /// </summary>
+    public static void MapDeckCache(CoreWebView2 core)
+    {
+        Directory.CreateDirectory(DeckCacheDir);
+        core.SetVirtualHostNameToFolderMapping(
+            DeckCacheHost, DeckCacheDir,
             CoreWebView2HostResourceAccessKind.Allow);
     }
 }
