@@ -76,7 +76,6 @@ public partial class OutputWindow : Window
                 var env = await WebViewEnv.CreateAsync("output");
                 await SlideWeb.EnsureCoreWebView2Async(env);
                 WebViewEnv.MapContentRoot(SlideWeb.CoreWebView2, _library.ContentRoot);
-                WebViewEnv.MapDeckCache(SlideWeb.CoreWebView2);   // local combined-doc cache
                 // (DefaultBackgroundColor is set on the WPF control in the ctor,
                 //  before init, so the white default frame never paints.)
             }
@@ -499,7 +498,7 @@ public partial class OutputWindow : Window
         }
 
         string fileName = DeckDocFileName(deck);
-        string cachePath = Path.Combine(WebViewEnv.DeckCacheDir, fileName);
+        string cachePath = Path.Combine(_library.ContentRoot, fileName);
 
         bool cachedValid;
         lock (_deckCacheLock)
@@ -507,16 +506,18 @@ public partial class OutputWindow : Window
 
         if (!(cachedValid && File.Exists(cachePath)))
         {
-            // (Re)build into the LOCAL cache (fast disk, not the Drive content
-            // root). Null => no combinable slide in this deck; mark it so we
-            // don't retry every cue and let the caller fall back to per-nav.
+            // (Re)build the doc. Null => no combinable slide in this deck; mark it
+            // so we don't retry every cue and let the caller fall back to per-nav.
             bool built;
             try { built = BuildDeckDocToCache(deck, sig) is not null; }
             catch { built = false; }
             if (!built) { MarkDeckCombineFailed(deck.Id); return false; }
         }
 
-        // Navigate to the cached doc via its own local virtual host.
+        // Navigate via the content-root host (show.local) — the SAME origin the
+        // slides' /media images live on, so those images load. (Serving the doc
+        // from a separate host made /media cross-origin and it silently failed on
+        // the output while the preview, which loads slides directly, was fine.)
         var tcs = new TaskCompletionSource<bool>();
         void OnNav(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
         {
@@ -524,7 +525,7 @@ public partial class OutputWindow : Window
             tcs.TrySetResult(true);
         }
         SlideWeb.CoreWebView2.NavigationCompleted += OnNav;
-        SlideWeb.CoreWebView2.Navigate(WebViewEnv.DeckCacheBaseUrl + fileName);
+        SlideWeb.CoreWebView2.Navigate(WebViewEnv.BaseUrl + fileName);
 
         var done = await Task.WhenAny(tcs.Task, Task.Delay(4000));
         if (done != tcs.Task) SlideWeb.CoreWebView2.NavigationCompleted -= OnNav;
@@ -563,16 +564,15 @@ public partial class OutputWindow : Window
         return sb.ToString();
     }
 
-    // Build a deck's combined doc and write it to the local cache; record its
-    // signature. Returns the file name, or null if the deck has no combinable
-    // slide. Safe off the UI thread (pure build + local file write).
+    // Build a deck's combined doc and write it to the content root (served from
+    // show.local, same origin as /media); record its signature. Returns the file
+    // name, or null if the deck has no combinable slide. Safe off the UI thread.
     private string? BuildDeckDocToCache(Deck deck, string sig)
     {
         var doc = DeckDocument.Build(deck, _library.ResolvePath, _fadeInMs);
         if (doc is null) return null;
         var fileName = DeckDocFileName(deck);
-        Directory.CreateDirectory(WebViewEnv.DeckCacheDir);
-        File.WriteAllText(Path.Combine(WebViewEnv.DeckCacheDir, fileName), doc);
+        File.WriteAllText(Path.Combine(_library.ContentRoot, fileName), doc);
         lock (_deckCacheLock) _deckDocSigCache[deck.Id] = sig;
         return fileName;
     }
@@ -597,7 +597,7 @@ public partial class OutputWindow : Window
                     bool have;
                     lock (_deckCacheLock)
                         have = _deckDocSigCache.TryGetValue(deck.Id, out var cs) && cs == sig;
-                    if (have && File.Exists(Path.Combine(WebViewEnv.DeckCacheDir, DeckDocFileName(deck))))
+                    if (have && File.Exists(Path.Combine(_library.ContentRoot, DeckDocFileName(deck))))
                         continue;
                     if (BuildDeckDocToCache(deck, sig) is null)
                         MarkDeckCombineFailed(deck.Id);
