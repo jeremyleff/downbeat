@@ -28,7 +28,8 @@ public partial class SlideSettingsWindow : Window
         SrcBox.Text = _slide.Src ?? "";
         SelectCombo(VideoModeBox, _slide.Video?.Mode ?? "loop");
         VideoAudioCheck.IsChecked = _slide.Video?.Audio ?? false;
-        DurationBox.Text = _slide.DurationMs?.ToString() ?? "";
+        // Stored in ms (deck JSON contract); shown/edited in seconds.
+        DurationBox.Text = _slide.DurationMs is int ms ? (ms / 1000.0).ToString("0.###") : "";
         UpdateTypeVisibility();
     }
 
@@ -51,7 +52,9 @@ public partial class SlideSettingsWindow : Window
             _slide.Video.Audio = VideoAudioCheck.IsChecked == true;
         }
 
-        _slide.DurationMs = int.TryParse(DurationBox.Text.Trim(), out var ms) && ms > 0 ? ms : null;
+        // Entered in seconds; persisted as ms.
+        _slide.DurationMs = double.TryParse(DurationBox.Text.Trim(), out var secs) && secs > 0
+            ? (int)System.Math.Round(secs * 1000) : null;
 
         DialogResult = true;
         Close();

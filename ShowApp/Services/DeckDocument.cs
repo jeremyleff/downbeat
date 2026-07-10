@@ -132,7 +132,20 @@ public static class DeckDocument
             var ex = Extract(html);
             if (ex is null)
             {
-                wrappers.Append($"<div class=\"dbslide\" data-idx=\"{i}\"></div>\n");
+                // A hand-authored / runtime-driven slide (e.g. the React "photo
+                // montage") that doesn't match the #stage/#canvas extraction
+                // contract. A blank placeholder here would show BLACK on the
+                // output while the preview (which navigates to the file directly)
+                // shows it fine. Instead embed the slide itself in a lazily-loaded
+                // iframe: the combined doc is served from the content root via the
+                // virtual host, so a relative src resolves exactly as it does when
+                // the slide is opened standalone — same render, animation intact.
+                var safeSrc = slide.Src.Replace("\"", "&quot;");
+                wrappers.Append(
+                    $"<div class=\"dbslide\" data-idx=\"{i}\">" +
+                    $"<iframe class=\"dbframe\" data-src=\"{safeSrc}\"></iframe>" +
+                    "</div>\n");
+                any = true;
                 continue;
             }
             sharedHead ??= ex.Value.head;
@@ -161,6 +174,7 @@ public static class DeckDocument
             ".dbslide.dbon{display:block;}" +
             ".dbstage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;}" +
             ".dbcanvas{width:1280px;height:720px;position:relative;transform-origin:center center;flex:none;}" +
+            ".dbframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#07070b;}" +
             "#__dbFade{position:fixed;inset:0;background:#000;z-index:2147483647;pointer-events:none;opacity:0;" +
             "will-change:opacity;transform:translateZ(0);backface-visibility:hidden;}" +
             "</style>";
@@ -233,6 +247,10 @@ public static class DeckDocument
       if(on) target = el;
     });
     if(target){
+      // Lazily load an embedded (iframe) slide the first time it's shown, so a
+      // heavy runtime slide isn't fetched until it's actually cued.
+      var f = target.querySelector('iframe.dbframe');
+      if(f && !f.getAttribute('src')) f.setAttribute('src', f.getAttribute('data-src'));
       var c = target.querySelector('.dbcanvas');
       scaleCanvas(c);
       fade();

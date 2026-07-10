@@ -60,7 +60,7 @@
         </StackPanel>
 
         <!-- Auto-loop duration -->
-        <TextBlock Text="Hold duration for auto-loop (ms, blank = default)"/>
+        <TextBlock Text="Hold duration for auto-loop (seconds, blank = default)"/>
         <TextBox x:Name="DurationBox"/>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
