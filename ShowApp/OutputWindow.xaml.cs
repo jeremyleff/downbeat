@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -58,8 +59,10 @@ public partial class OutputWindow : Window
         _videoPosTimer.Start();
 
         // Maximize to fill the target monitor as soon as the HWND exists, BEFORE
-        // the first paint, so the window never flashes small-then-large.
-        SourceInitialized += (_, _) => MaximizeToTarget();
+        // the first paint, so the window never flashes small-then-large. Also
+        // mark it a tool window so it stays out of the taskbar AND Alt-Tab
+        // (ProPresenter-style), which needs the HWND to exist.
+        SourceInitialized += (_, _) => { ApplyToolWindowStyle(); MaximizeToTarget(); };
 
         // Initialize the WebView AFTER the window is fully shown + sized
         // (ContentRendered) — the composition-hosted control must not initialize
@@ -702,25 +705,31 @@ public partial class OutputWindow : Window
     // --- placement + fullscreen -----------------------------------------
 
     /// <summary>
-    /// Position this window fullscreen on the screen OPPOSITE the operator,
-    /// by default the secondary monitor. Falls back to primary if there's one.
+    /// Position this window fullscreen on the chosen monitor BEFORE it's shown.
+    /// If <paramref name="preferredDeviceName"/> names a currently-connected
+    /// display, that one is used; otherwise (null, or unplugged) it falls back to
+    /// the screen OPPOSITE the operator, then any non-primary, then primary.
+    ///
+    /// Done pre-Show so the composition-hosted WebView never initializes during a
+    /// cross-monitor move (which crashes visual hosting). Uses borderless
+    /// full-bounds rather than WindowState.Maximized to avoid a post-init change.
     /// </summary>
-    /// <summary>
-    /// Set position + size to fill the screen opposite the operator, BEFORE the
-    /// window is shown. Done pre-Show so the composition-hosted WebView never
-    /// initializes during a cross-monitor move (which crashes visual hosting).
-    /// Uses borderless full-bounds rather than WindowState.Maximized to avoid a
-    /// post-init state change.
-    /// </summary>
-    public void PrepareOnOppositeScreen(Window operatorWindow)
+    public void PrepareOnScreen(Window operatorWindow, string? preferredDeviceName)
     {
         var screens = System.Windows.Forms.Screen.AllScreens;
-        var opScreen = ScreenForWindow(operatorWindow);
 
-        var target =
-            Array.Find(screens, s => !s.Equals(opScreen))
-            ?? Array.Find(screens, s => !s.Primary)
-            ?? System.Windows.Forms.Screen.PrimaryScreen!;
+        System.Windows.Forms.Screen? target = null;
+        if (!string.IsNullOrEmpty(preferredDeviceName))
+            target = Array.Find(screens, s => s.DeviceName == preferredDeviceName);
+
+        if (target is null)
+        {
+            var opScreen = ScreenForWindow(operatorWindow);
+            target =
+                Array.Find(screens, s => !s.Equals(opScreen))
+                ?? Array.Find(screens, s => !s.Primary)
+                ?? System.Windows.Forms.Screen.PrimaryScreen!;
+        }
 
         _targetScreen = target;
         var wa = target.Bounds;
@@ -764,6 +773,31 @@ public partial class OutputWindow : Window
     {
         var helper = new System.Windows.Interop.WindowInteropHelper(w);
         return System.Windows.Forms.Screen.FromHandle(helper.Handle);
+    }
+
+    // --- taskbar / Alt-Tab hiding (tool window) -------------------------
+
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_TOOLWINDOW = 0x00000080;   // no taskbar / Alt-Tab entry
+    private const int WS_EX_APPWINDOW = 0x00040000;    // force-shown; we clear it
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    /// <summary>Mark the output a tool window so it never appears in the taskbar
+    /// or Alt-Tab (like ProPresenter's output). Cosmetic — failures are ignored.</summary>
+    private void ApplyToolWindowStyle()
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+            SetWindowLong(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+        }
+        catch { /* cosmetic; ignore */ }
     }
 
     protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)

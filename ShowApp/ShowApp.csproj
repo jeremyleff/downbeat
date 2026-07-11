@@ -15,7 +15,7 @@
     <AssemblyTitle>Downbeat</AssemblyTitle>
 
     <!-- Version stamped onto the exe + used to name the release zip. -->
-    <Version>1.0.8</Version>
+    <Version>1.0.9</Version>
   </PropertyGroup>
 
   <!--

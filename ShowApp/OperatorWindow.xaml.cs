@@ -1869,9 +1869,62 @@ public partial class OperatorWindow : Window
         // WebView never initializes during a cross-monitor move/fullscreen
         // (which crashes WebView2 visual hosting). The window picks its target
         // size/position first; the WebView initializes after it's shown + sized.
-        _output.PrepareOnOppositeScreen(this);
+        _output.PrepareOnScreen(this, _ui.OutputScreenDeviceName);
         _output.Show();
         OutputToolBtn.Foreground = (Brush)new BrushConverter().ConvertFrom("#4CAF7D")!; // green = live output
+    }
+
+    // Build the "which display" menu each time it opens, so it reflects the
+    // monitors currently connected.
+    private void OutputBtn_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var menu = OutputDisplayMenu;
+        menu.Items.Clear();
+        menu.Items.Add(new MenuItem { Header = "Output display", IsEnabled = false });
+        menu.Items.Add(new Separator());
+
+        var saved = _ui.OutputScreenDeviceName;
+
+        var auto = new MenuItem
+        {
+            Header = "Automatic  (screen opposite operator)",
+            IsCheckable = true,
+            IsChecked = string.IsNullOrEmpty(saved),
+        };
+        auto.Click += (_, _) => SetOutputDisplay(null);
+        menu.Items.Add(auto);
+        menu.Items.Add(new Separator());
+
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        for (int i = 0; i < screens.Length; i++)
+        {
+            var s = screens[i];
+            var b = s.Bounds;
+            var dn = s.DeviceName;   // capture for the closure
+            var mi = new MenuItem
+            {
+                Header = $"Display {i + 1}   ·   {b.Width}×{b.Height}{(s.Primary ? "   (Primary)" : "")}",
+                IsCheckable = true,
+                IsChecked = dn == saved,
+            };
+            mi.Click += (_, _) => SetOutputDisplay(dn);
+            menu.Items.Add(mi);
+        }
+    }
+
+    // Remember the chosen output display; if the output is already open, move it
+    // by closing and reopening on the new screen (moving a composition-hosted
+    // WebView2 across monitors live can crash it, so we re-create instead).
+    private void SetOutputDisplay(string? deviceName)
+    {
+        _ui.OutputScreenDeviceName = deviceName;
+        _ui.Save();
+        if (_output is { IsLoaded: true })
+        {
+            _output.Close();   // Closed handler nulls _output
+            Dispatcher.BeginInvoke(new Action(OpenOutputWindow),
+                                   System.Windows.Threading.DispatcherPriority.Background);
+        }
     }
 
     // --- keyboard --------------------------------------------------------

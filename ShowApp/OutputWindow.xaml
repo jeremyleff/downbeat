@@ -8,7 +8,7 @@
         WindowStyle="None"
         ResizeMode="NoResize"
         Cursor="None"
-        ShowInTaskbar="True">
+        ShowInTaskbar="False">
     <!--
       Audience output. Pure follower of LIVE state.
 

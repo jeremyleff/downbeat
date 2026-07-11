@@ -23,6 +23,13 @@ public sealed class UiSettings
     [JsonPropertyName("thumbWidth")] public double ThumbWidth { get; set; } = 200;
 
     /// <summary>
+    /// Which monitor the audience output opens on, as a Windows display
+    /// DeviceName (e.g. "\\.\DISPLAY2"). Null = automatic (the screen opposite
+    /// the operator). If the saved display isn't present, falls back to automatic.
+    /// </summary>
+    [JsonPropertyName("outputScreen")] public string? OutputScreenDeviceName { get; set; }
+
+    /// <summary>
     /// Absolute path to the last-opened show.json. On startup the app reloads this
     /// show automatically (see App.ResolveContentRoot); null until the operator
     /// opens a show via File → Open Show….

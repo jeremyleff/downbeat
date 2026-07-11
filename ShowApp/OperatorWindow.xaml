@@ -331,7 +331,13 @@
                             Click="ReloadLibrary_Click"/>
                     <Rectangle Style="{StaticResource ToolSep}"/>
                     <Button x:Name="OutputToolBtn" Style="{StaticResource ToolBtn}" Tag="&#xE7F4;"
-                            Content="Output" Click="OpenOutput_Click"/>
+                            Content="Output" Click="OpenOutput_Click"
+                            ToolTip="Open/close the audience output. Right-click to choose which display."
+                            ContextMenuOpening="OutputBtn_ContextMenuOpening">
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="OutputDisplayMenu" Background="#262A33" Foreground="#E8EAED"/>
+                        </Button.ContextMenu>
+                    </Button>
                     <Button x:Name="BlackoutToolBtn" Style="{StaticResource ToolBtn}" Tag="&#xE7E8;"
                             Content="Blackout" Foreground="#FF6B6B" Click="Blackout_Click"/>
                 </StackPanel>
