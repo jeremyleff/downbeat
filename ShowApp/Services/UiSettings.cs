@@ -29,6 +29,10 @@ public sealed class UiSettings
     /// </summary>
     [JsonPropertyName("outputScreen")] public string? OutputScreenDeviceName { get; set; }
 
+    /// <summary>Whether the audience output window was open; if true, it's
+    /// reopened automatically on next launch (on its saved display).</summary>
+    [JsonPropertyName("outputOpen")] public bool OutputOpen { get; set; }
+
     /// <summary>
     /// Absolute path to the last-opened show.json. On startup the app reloads this
     /// show automatically (see App.ResolveContentRoot); null until the operator

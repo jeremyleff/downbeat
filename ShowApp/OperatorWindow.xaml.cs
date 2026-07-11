@@ -48,6 +48,13 @@ public partial class OperatorWindow : Window
     // Persisted UI preferences (window geometry, pane + thumb sizes).
     private readonly UiSettings _ui = UiSettings.Load();
 
+    // True once the app is exiting, so tearing down the output window on shutdown
+    // doesn't record it as "closed" (we want it to reopen next launch).
+    private bool _shuttingDown;
+    // Coalesces rapid window move/resize events into a single settings write.
+    private readonly System.Windows.Threading.DispatcherTimer _uiSaveTimer =
+        new() { Interval = TimeSpan.FromMilliseconds(400) };
+
     public OperatorWindow(ShowController controller)
     {
         InitializeComponent();
@@ -70,12 +77,29 @@ public partial class OperatorWindow : Window
 
         Loaded += OnLoaded;
         KeyDown += OnKeyDown;
+
+        // Persist window geometry/maximized WHENEVER it changes (not just on
+        // exit), so state survives a crash or force-close. Coalesced to one
+        // write shortly after the last change.
+        _uiSaveTimer.Tick += (_, _) => { _uiSaveTimer.Stop(); SaveUiSettings(); };
+        SizeChanged += (_, _) => ScheduleUiSave();
+        LocationChanged += (_, _) => ScheduleUiSave();
+        StateChanged += (_, _) => ScheduleUiSave();
+
         Closed += (_, _) =>
         {
+            _shuttingDown = true;    // keep OutputOpen as-is through teardown
+            _uiSaveTimer.Stop();
             SaveUiSettings();
             _output?.Close();
             _thumbCaptureWindow?.Close();
         };
+    }
+
+    private void ScheduleUiSave()
+    {
+        _uiSaveTimer.Stop();
+        _uiSaveTimer.Start();
     }
 
     // Minimum sane window size; anything smaller is treated as garbage so a
@@ -150,6 +174,13 @@ public partial class OperatorWindow : Window
         BuildRecentShowsMenu();
         RefreshFileMenu();
         RefreshBlackoutButton();
+
+        // Reopen the audience output if it was open last session (on its saved
+        // display). Deferred so the operator finishes loading first, avoiding a
+        // startup race between the two composition WebViews.
+        if (_ui.OutputOpen)
+            Dispatcher.BeginInvoke(new Action(OpenOutputWindow),
+                                   System.Windows.Threading.DispatcherPriority.Background);
     }
 
     // --- reload library from disk (after the slide generator rewrote content) ---
@@ -1864,6 +1895,9 @@ public partial class OperatorWindow : Window
         {
             _output = null;
             OutputToolBtn.Foreground = (Brush)new BrushConverter().ConvertFrom("#C9CDD6")!;
+            // A user-initiated close means "stay closed next launch". A close
+            // during app shutdown is left as-is so it reopens next time.
+            if (!_shuttingDown && _ui.OutputOpen) { _ui.OutputOpen = false; _ui.Save(); }
         };
         // Place on the target screen BEFORE showing, so the composition-hosted
         // WebView never initializes during a cross-monitor move/fullscreen
@@ -1872,6 +1906,7 @@ public partial class OperatorWindow : Window
         _output.PrepareOnScreen(this, _ui.OutputScreenDeviceName);
         _output.Show();
         OutputToolBtn.Foreground = (Brush)new BrushConverter().ConvertFrom("#4CAF7D")!; // green = live output
+        if (!_ui.OutputOpen) { _ui.OutputOpen = true; _ui.Save(); }
     }
 
     // Build the "which display" menu each time it opens, so it reflects the
