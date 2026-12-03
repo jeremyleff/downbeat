@@ -1462,24 +1462,14 @@ public partial class OperatorWindow : Window
         border.ContextMenu = BuildSlideContextMenu(deck, index);
 
         // Single-click cues the slide live; double-click on the label edits it.
-        // A double-click delivers down(1)/up(1)/down(2)/up(2); the up(1) reports
-        // ClickCount==1, so cueing on mouse-up would fire before the double-click
-        // is recognized. To separate the gestures cleanly we DEFER the cue with a
-        // short timer and CANCEL it if a double-click (rename) starts in time.
-        var clickTimer = new System.Windows.Threading.DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime + 20)
-        };
-        clickTimer.Tick += (_, _) =>
-        {
-            clickTimer.Stop();
-            _controller.Cue(deck.Id, index);
-        };
-
-        // A double-click delivers down(1)/up(1)/down(2)/up(2). The TRAILING up(2)
-        // reports ClickCount==1, so without guarding it would re-arm the cue
-        // timer right after the double-click opened the editor. _suppressNextUp
-        // swallows that trailing mouse-up.
+        // We cue IMMEDIATELY on the first click's mouse-up (no double-click-timeout
+        // wait) so the green LIVE tally turns over instantly — the earlier deferred
+        // approach paid the full ~520ms double-click window on EVERY click, which
+        // read as sluggish. A double-click still renames: its first click harmlessly
+        // cues the slide (a no-op re-cue of what you're about to rename), then the
+        // second click's mouse-DOWN (ClickCount==2) opens the editor. The TRAILING
+        // mouse-up of a double-click reports ClickCount==1; _suppressNextUp swallows
+        // it so it doesn't re-cue after the editor opens.
         bool suppressNextUp = false;
 
         // Press point + drag state for distinguishing a click from a reorder drag.
@@ -1500,11 +1490,11 @@ public partial class OperatorWindow : Window
                 SelectClick(idx);
                 return;
             }
-            if (suppressNextUp) { suppressNextUp = false; clickTimer.Stop(); return; }
-            if (e.ClickCount >= 2) { clickTimer.Stop(); return; }
-            // (Re)start the deferred single-click cue.
-            clickTimer.Stop();
-            clickTimer.Start();
+            if (suppressNextUp) { suppressNextUp = false; return; }
+            if (e.ClickCount >= 2) return;   // rename handled on mouse-down
+            // Cue immediately — the tally turns green now, not after the
+            // double-click window elapses.
+            _controller.Cue(deck.Id, index);
         };
 
         border.MouseLeftButtonDown += (_, e) =>
@@ -1512,8 +1502,7 @@ public partial class OperatorWindow : Window
             // Double-click rename only in show mode.
             if (!_editMode && e.ClickCount == 2)
             {
-                clickTimer.Stop();      // cancel the pending single-click cue
-                suppressNextUp = true;  // ignore the trailing mouse-up
+                suppressNextUp = true;  // ignore the trailing mouse-up (no re-cue)
                 e.Handled = true;
                 BeginRename(labelBlock, labelEditor, deck, slide);
                 return;
@@ -1536,8 +1525,7 @@ public partial class OperatorWindow : Window
                 return;
 
             pressed = false;
-            draggedOut = true;
-            clickTimer.Stop();      // a drag is not a click — don't cue
+            draggedOut = true;      // MouseLeftButtonUp sees this and won't cue
             int srcIndex = (border.Tag is SlideRef sr) ? sr.Index : index;
 
             var data = new DataObject(ReorderFormat, srcIndex);
