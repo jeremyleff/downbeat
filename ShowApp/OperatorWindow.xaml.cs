@@ -339,6 +339,23 @@ public partial class OperatorWindow : Window
         _ui.Save();
     }
 
+    // Preload-cost diagnostic: measure whether N stacked composition WebViews is
+    // affordable before committing to the instant-deck-switch design. Runs on the
+    // open output window; results go to downbeat-perf.log.
+    private void PreloadDiag_Click(object sender, RoutedEventArgs e)
+    {
+        if (_output is { IsLoaded: true })
+        {
+            _output.RunPreloadDiagnostic();
+            LiveStatus.Text = "Running preload diagnostic — see downbeat-perf.log";
+        }
+        else
+        {
+            MessageBox.Show(this, "Open the audience output first, then run this diagnostic.",
+                "Preload Diagnostic", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
     /// <summary>True when a real show is loaded (as opposed to the empty "No show" state).</summary>
     private bool HasShow => _library.LibraryPath is not null;
 

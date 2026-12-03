@@ -279,6 +279,10 @@
                                   InputGestureText="Ctrl+W" Style="{StaticResource DarkMenuItem}"
                                   ToolTip="Unload the current show and black out the output"/>
                         <Separator Style="{StaticResource DarkMenuSep}"/>
+                        <MenuItem x:Name="PreloadDiagMenu" Header="Preload _Diagnostic (perf log)"
+                                  Click="PreloadDiag_Click" Style="{StaticResource DarkMenuItem}"
+                                  ToolTip="Preload all decks into stacked WebViews and log memory/process cost — needs the output open"/>
+                        <Separator Style="{StaticResource DarkMenuSep}"/>
                         <MenuItem Header="E_xit" Click="CloseWin_Click" Style="{StaticResource DarkMenuItem}"/>
                     </MenuItem>
                 </Menu>

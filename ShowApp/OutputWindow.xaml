@@ -29,9 +29,25 @@
              its composition capture surface never detaches), image/video ON TOP
              for those slide types. Overlays (countdown/blackout) are above all. -->
         <Grid x:Name="SlideLayer">
-            <!-- Composition-hosted WebView so WPF overlays can render on top of
-                 HTML (no airspace). Always visible; shows black until navigated. -->
-            <wv2:WebView2CompositionControl x:Name="SlideWeb"/>
+            <!-- ALL web surfaces are SIBLINGS in this one host so that Panel.ZIndex
+                 orders them against each other authoritatively (ZIndex only ranks
+                 children of the SAME panel — if SlideWeb lived outside the host it
+                 could paint on top of a preloaded surface regardless of the surface's
+                 ZIndex). Per-deck surfaces are added in code-behind; SlideWeb (below)
+                 is the fallback navigator. Deck switches bring the target surface to
+                 the FRONT by z-order (never Collapsed — that detaches the composition
+                 capture surface and blanks the projector). The host sits at the BOTTOM
+                 of SlideLayer so SlideImage/SlideVideo cover it for image/video slides.
+                 All surfaces share the ONE output env and stay Visibility.Visible. -->
+            <Grid x:Name="WebSurfaceHost">
+                <!-- Composition-hosted WebView so WPF overlays can render on top of
+                     HTML (no airspace). Always visible; shows black until navigated.
+                     With the multi-surface feature ON this is the FALLBACK navigator
+                     (the single-WebView path); with it OFF it is the only web surface,
+                     exactly as before. As a sibling of the per-deck surfaces its
+                     ZIndex ranks it correctly among them. -->
+                <wv2:WebView2CompositionControl x:Name="SlideWeb"/>
+            </Grid>
             <Image x:Name="SlideImage" Stretch="Uniform" Visibility="Collapsed"/>
             <MediaElement x:Name="SlideVideo" LoadedBehavior="Manual" UnloadedBehavior="Manual"
                           Stretch="Uniform" Visibility="Collapsed"/>
