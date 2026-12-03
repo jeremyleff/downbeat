@@ -35,6 +35,10 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Start a fresh perf-log run so slide-change timings are captured to a
+        // file the operator can read from a normal (non-debugger) launch.
+        PerfLog.Banner($"Downbeat launch (perf log: {PerfLog.LogPath})");
+
         // Log ANY unhandled exception (incl. WebView2 composition crashes) so we
         // can see the real stack instead of a generic native fault.
         AppDomain.CurrentDomain.UnhandledException += (_, ev) => CrashLog(ev.ExceptionObject as Exception, "AppDomain");

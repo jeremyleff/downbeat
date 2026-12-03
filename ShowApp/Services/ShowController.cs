@@ -248,6 +248,7 @@ public sealed class ShowController
     {
         var deck = Library.FindDeck(deckId);
         if (deck is null) return;
+        PerfLog.Mark($"cue: Cue(deck={deckId}, idx={index}){(deckId != LiveDeckId ? " [DECK SWITCH]" : "")}");
         LiveDeckId = deckId;
         LiveSlideIndex = Clamp(index, deck.Slides.Count);
         ClearBlackoutSilently();
@@ -261,6 +262,7 @@ public sealed class ShowController
     {
         var deck = LiveDeck;
         if (deck is null) return;
+        PerfLog.Mark($"cue: Next (from idx={LiveSlideIndex})");
         if (LiveSlideIndex < deck.Slides.Count - 1)
         {
             LiveSlideIndex++;
@@ -277,6 +279,7 @@ public sealed class ShowController
     public void Prev()
     {
         if (LiveDeck is null) return;
+        PerfLog.Mark($"cue: Prev (from idx={LiveSlideIndex})");
         if (LiveSlideIndex > 0)
         {
             LiveSlideIndex--;
